@@ -29,13 +29,6 @@ public class InputManager : MonoBehaviour {
 
     private bool isLEDEffectPlaying = false;
 
-    [Header("Pointer")]
-    public RectTransform pointer;
-    public RectTransform[] irAnchors;
-    public bool pointerSmoothing;
-    public bool pointerRotate;
-    private Camera cam;
-
     [Header("Shake/Twist Detection")]
     private bool _shaking;
     private Vector3 prevAccelValue;
@@ -46,10 +39,6 @@ public class InputManager : MonoBehaviour {
 
     private void Awake() {
         getButton = GetComponent<WiimoteGetButton>();
-    }
-
-    private void Start() {
-        cam = Camera.main;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -64,11 +53,6 @@ public class InputManager : MonoBehaviour {
                 return; // Exit if no wiimote found
         }
         wiimote = WiimoteManager.Wiimotes[0];
-
-        if(GetWiimoteButtonDown(Button.One))
-            Debug.Log("test");
-
-        // ---
 
         int ret;
         do {
@@ -86,104 +70,6 @@ public class InputManager : MonoBehaviour {
                 wmpOffset += offset;
             }
         } while(ret > 0);
-
-        #region Button Debugs and Toggles
-
-        /*if(wiimote.Button.a) {
-            Debug.Log(GetAccelVector());
-        }*/
-
-        // Wii motion plus
-        if(Input.GetKeyDown(KeyCode.Q)) {
-            wiimote.RequestIdentifyWiiMotionPlus();
-            Debug.Log("Wii motion plus setting up...");
-        }
-        if(Input.GetKeyDown(KeyCode.W)) {
-            wiimote.RequestIdentifyWiiMotionPlus();
-            if(FindWMP()) {
-                Debug.Log("Wii Motion Plus enabled");
-            } else {
-                Debug.Log("Wii Motion Plus failed to enable");
-            }
-        }
-
-        // Accelerometer
-        if(Input.GetKeyDown(KeyCode.R)) {
-            wiimote.Accel.CalibrateAccel(AccelCalibrationStep.A_BUTTON_UP);
-            Debug.Log("Accelerometer recalibrated");
-
-            if(wiimote.current_ext == ExtensionController.MOTIONPLUS) {
-                wiimote.MotionPlus.SetZeroValues();
-                wmpOffset = Vector3.zero;
-                Debug.Log("Wii Motion Plus reset");
-            }
-        }
-
-        // Input mode
-        if(Input.GetKeyDown(KeyCode.I)) {
-            wiimote.SendDataReportMode(InputDataType.REPORT_BUTTONS_ACCEL_EXT16);
-            Debug.Log("Updated wiimote input data type");
-        }
-
-        #endregion
-
-        // ---
-
-        #region Pointer
-
-        // Pointer anchors and rotation
-        if(pointerRotate && pointer != null) {
-            if(irAnchors == null || irAnchors.Length < 2) {
-                Debug.LogError("IR anchors not found");
-                return;
-            }
-
-            foreach(RectTransform anchor in irAnchors)
-                anchor.gameObject.SetActive(true);
-            
-            float[,] ir = wiimote.Ir.GetProbableSensorBarIR();
-            /*string output = "";
-            for(int i = 0; i < ir.Length; i++) {
-                output += "{" + ir + "}\n";
-            }
-            Debug.Log(output);*/
-
-            for(int i = 0; i < 2; i++) {
-                float x = ir[i, 0] / 1023f;
-                float y = ir[i, 1] / 767f;
-                if(x == -1 || y == -1) {
-                    irAnchors[i].anchorMin = new Vector2(0, 0);
-                    irAnchors[i].anchorMax = new Vector2(0, 0);
-                }
-
-                irAnchors[i].anchorMin = new Vector2(x, y);
-                irAnchors[i].anchorMax = new Vector2(x, y);
-            }
-            pointer.rotation = GetPointerRotation(irAnchors[0].localPosition, irAnchors[1].localPosition);
-        } else {
-            if(irAnchors != null) {
-                foreach(RectTransform anchor in irAnchors)
-                    anchor.gameObject.SetActive(false);
-            }
-            if(pointer != null)
-                pointer.transform.rotation = Quaternion.identity;
-        }
-
-        // Pointer
-        // The pointer UI is optional: the game drives its own crosshair through InputRouter.
-        if(pointer != null) {
-            Vector2 pointerPos;
-            if(pointerSmoothing)
-                pointerPos = StabilizePointerPos(pointer.anchorMax, new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1])); // Smoothed
-            else
-                pointerPos = new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1]); // Unsmoothed
-            pointer.anchorMin = new Vector2(pointerPos[0], pointerPos[1]);
-            pointer.anchorMax = new Vector2(pointerPos[0], pointerPos[1]);
-        }
-
-        #endregion
-
-        // ---
 
         // Shake and twist
         if(Time.frameCount % 2 == 0) { // Every 2 frames
@@ -264,89 +150,6 @@ public class InputManager : MonoBehaviour {
     }
 
     #endregion
-
-    // ---------------------------------------------------------------------------------------------
-
-    #region Pointer
-
-    /// <summary>
-    /// Returns the pointer's rotation in relation to its two IR anchors.
-    /// </summary>
-    /// <param name="anchorAPos">Position of the first IR anchor</param>
-    /// <param name="anchorBPos">Position of the second IR anchor</param>
-    private Quaternion GetPointerRotation(Vector2 anchorAPos, Vector2 anchorBPos) {
-        bool faceUp = false;
-        if(wiimote.Accel.GetCalibratedAccelData()[2] > 0)
-            faceUp = true;
-
-        Vector2 reference = (anchorBPos - anchorAPos).normalized;
-        /*if(AnchorsFlipped(faceUp)) {
-            reference *= -1f;
-        }*/
-
-        float angle = Vector2.Angle(Vector2.right, reference);
-        if(reference.y > 0)
-            angle = 360f - angle;
-
-        // Bound angle to 0-360
-        angle = angle % 360;
-        if(angle < 0)
-            angle += 360;
-
-        //Debug.Log(reference + " // " + angle + " // Face up: " + faceUp);
-        return Quaternion.Euler(0, 0, angle);
-    }
-    
-    /*private bool AnchorsFlipped(bool faceUp) {
-        return faceUp && pointer.transform.rotation.eulerAngles.z > 90 && pointer.transform.rotation.eulerAngles.z < 270;
-    }*/
-
-    /// <summary>
-    /// Returns a lerped/stabilized position for the pointer
-    /// </summary>
-    /// <param name="basePos">The pointer's current position</param>
-    /// <param name="newPos">The position the pointer is attempting to go towards</param>
-    private Vector3 StabilizePointerPos(Vector3 basePos, Vector3 newPos) {
-        float distance = (newPos - basePos).magnitude;
-
-        if(distance < 0.03f)
-            return Vector2.Lerp(basePos, newPos, 0.3f);
-        else if(distance < 0.05f)
-            return Vector2.Lerp(basePos, newPos, 0.7f);
-        return newPos;
-    }
-
-    /// <summary>
-    /// Returns the world position corresponding to the pointer with the given offset
-    /// </summary>
-    /// <param name="forwardOffset">Units forward from the camera the world position is</param>
-    public Vector3 PointerToWorldPos(float forwardOffset) {
-        if(pointer.anchorMin == new Vector2(-1f, -1f))
-            return Vector3.zero;
-        
-        return cam.ViewportToWorldPoint(new Vector3(pointer.anchorMin.x, pointer.anchorMin.y, forwardOffset));
-    }
-
-    /// <summary>
-    /// Detects whether or not the pointer is currently aiming at the given game object
-    /// </summary>
-    /// <param name="obj">Game object to look for</param>
-    /// <param name="maxDistance">Maximum distance to check</param>
-    public bool AimingAtObject(GameObject obj, float maxDistance = 15f) {
-        Vector3 pointerPos = cam.ViewportToWorldPoint(new Vector3(pointer.anchorMin.x, pointer.anchorMin.y, Camera.main.nearClipPlane));
-        Vector3 direction = (pointerPos - cam.transform.position).normalized;
-
-        RaycastHit hit;
-        if(Physics.Raycast(cam.transform.position, direction, out hit, maxDistance)) {
-            if(hit.collider.gameObject == obj)
-                return true;
-        }
-        return false;
-    }
-
-    #endregion Pointer
-
-    // ---------------------------------------------------------------------------------------------
 
     #region Nunchuck
 
