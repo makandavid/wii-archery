@@ -20,6 +20,11 @@ public class InputManager : MonoBehaviour {
     public static Wiimote wiimote;
     private WiimoteGetButton getButton;
 
+    // Time (unscaled) of the last data report received from the remote.
+    // Used to notice a remote that silently disconnected.
+    public float LastDataTime { get; private set; }
+    private float nextWiimoteSearchTime;
+
     private Vector3 wmpOffset;
 
     private bool isLEDEffectPlaying = false;
@@ -50,9 +55,11 @@ public class InputManager : MonoBehaviour {
     // ---------------------------------------------------------------------------------------------
 
     private void Update() {
-        // Find wiimote
+        // Find wiimote (retry every 2 seconds instead of every frame)
         if(!WiimoteManager.HasWiimote()) {
-            Debug.Log("Finding wiimote...");
+            if(Time.unscaledTime < nextWiimoteSearchTime)
+                return; // Exit if no wiimote found
+            nextWiimoteSearchTime = Time.unscaledTime + 2f;
             if(!FindWiimote())
                 return; // Exit if no wiimote found
         }
@@ -68,6 +75,8 @@ public class InputManager : MonoBehaviour {
             // IMPORTANT - this variable assignment step stops controller latency?
             // Specifically the assignment part, not the read function.
             ret = wiimote.ReadWiimoteData();
+            if(ret > 0)
+                LastDataTime = Time.unscaledTime;
 
             // WMP stuff
             if(ret > 0 && wiimote.current_ext == ExtensionController.MOTIONPLUS) {
@@ -123,8 +132,8 @@ public class InputManager : MonoBehaviour {
         #region Pointer
 
         // Pointer anchors and rotation
-        if(pointerRotate) {
-            if(irAnchors.Length < 2) {
+        if(pointerRotate && pointer != null) {
+            if(irAnchors == null || irAnchors.Length < 2) {
                 Debug.LogError("IR anchors not found");
                 return;
             }
@@ -152,19 +161,25 @@ public class InputManager : MonoBehaviour {
             }
             pointer.rotation = GetPointerRotation(irAnchors[0].localPosition, irAnchors[1].localPosition);
         } else {
-            foreach(RectTransform anchor in irAnchors)
-                anchor.gameObject.SetActive(false);
-            pointer.transform.rotation = Quaternion.identity;
+            if(irAnchors != null) {
+                foreach(RectTransform anchor in irAnchors)
+                    anchor.gameObject.SetActive(false);
+            }
+            if(pointer != null)
+                pointer.transform.rotation = Quaternion.identity;
         }
 
         // Pointer
-        Vector2 pointerPos;
-        if(pointerSmoothing)
-            pointerPos = StabilizePointerPos(pointer.anchorMax, new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1])); // Smoothed
-        else
-            pointerPos = new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1]); // Unsmoothed
-        pointer.anchorMin = new Vector2(pointerPos[0], pointerPos[1]);
-        pointer.anchorMax = new Vector2(pointerPos[0], pointerPos[1]);
+        // The pointer UI is optional: the game drives its own crosshair through InputRouter.
+        if(pointer != null) {
+            Vector2 pointerPos;
+            if(pointerSmoothing)
+                pointerPos = StabilizePointerPos(pointer.anchorMax, new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1])); // Smoothed
+            else
+                pointerPos = new Vector2(wiimote.Ir.GetPointingPosition()[0], wiimote.Ir.GetPointingPosition()[1]); // Unsmoothed
+            pointer.anchorMin = new Vector2(pointerPos[0], pointerPos[1]);
+            pointer.anchorMax = new Vector2(pointerPos[0], pointerPos[1]);
+        }
 
         #endregion
 
