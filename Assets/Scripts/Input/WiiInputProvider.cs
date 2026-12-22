@@ -9,19 +9,24 @@ using WiimoteApi;
 /// </summary>
 public class WiiInputProvider : IInputProvider
 {
-    // A pull-back is detected when the raw Nunchuk accelerometer readings change by at least
-    // this much in one frame (sum of all three axes). About 100 raw units is 1 g of acceleration.
-    // Tune this using the "accel change" value shown in the debug overlay.
-    public const float PullBackThreshold = 60f;
+    // A pull-back is detected when the Nunchuk accelerometer vector differs from the vector
+    // at the moment Z was pressed by at least this much (about 100 raw units = 1 g).
+    // The difference must last for PullBackHoldSeconds, so a stationary Nunchuk (sensor noise)
+    // or a single bump cannot start a draw. Tune with the "pull-back" value in the debug overlay.
+    public const float PullBackThreshold = 50f;
+    public const float PullBackHoldSeconds = 0.08f;
 
     private readonly Wiimote wiimote;
     private readonly float fullDrawSeconds;
 
-    // Previous frame values, used to detect button presses (edges) and the pull-back gesture.
+    // Previous frame values, used to detect button presses (edges).
     private bool prevA, prevB, prevPlusOrHome, prevOne;
     private bool prevUp, prevDown, prevLeft, prevRight;
-    private bool hadAccelData;
-    private int prevAccelX, prevAccelY, prevAccelZ;
+
+    // Pull-back detection: accelerometer values stored when Z was pressed.
+    private bool hasNockBaseline;
+    private int nockBaseX, nockBaseY, nockBaseZ;
+    private float pullBackHeldTime;
 
     // Draw state.
     private bool drawStarted;    // true after the pull-back gesture while Z is held
@@ -51,8 +56,9 @@ public class WiiInputProvider : IInputProvider
     public bool RecalibratePressed { get; private set; }
     public Vector2 NavigatePressed { get; private set; }
 
-    // How much the raw Nunchuk accelerometer changed this frame (shown in the debug overlay).
-    public float LastAccelChange { get; private set; }
+    // Live pull-back amount and draw flag, shown in the debug overlay for tuning.
+    public float PullBackAmount { get; private set; }
+    public bool DrawStarted => drawStarted;
 
     public void Poll()
     {
@@ -110,42 +116,54 @@ public class WiiInputProvider : IInputProvider
         bool nockHeldNow = nunchuk != null && nunchuk.z;
         HoldBreathHeld = nunchuk != null && nunchuk.c;
 
-        if (nunchuk != null)
-        {
-            int x = nunchuk.accel[0];
-            int y = nunchuk.accel[1];
-            int z = nunchuk.accel[2];
-
-            if (hadAccelData)
-            {
-                float change = Mathf.Abs(x - prevAccelX) + Mathf.Abs(y - prevAccelY) + Mathf.Abs(z - prevAccelZ);
-                LastAccelChange = change;
-            }
-
-            prevAccelX = x;
-            prevAccelY = y;
-            prevAccelZ = z;
-            hadAccelData = true;
-        }
-
-        // Z was just pressed: nock a new arrow. The draw starts only after the pull-back.
+        // Z was just pressed: nock a new arrow and remember the current accelerometer
+        // values as the starting point for the pull-back gesture.
         if (nockHeldNow && !NockHeld)
         {
             drawStarted = false;
             currentDraw = 0f;
+            PullBackAmount = 0f;
+            pullBackHeldTime = 0f;
+
+            if (nunchuk != null)
+            {
+                nockBaseX = nunchuk.accel[0];
+                nockBaseY = nunchuk.accel[1];
+                nockBaseZ = nunchuk.accel[2];
+                hasNockBaseline = true;
+            }
         }
 
-        // Pull the Nunchuk back while holding Z to start the draw.
-        if (nockHeldNow && !drawStarted && hadAccelData && LastAccelChange >= PullBackThreshold)
+        // Pull the Nunchuk back while holding Z: the accelerometer vector moves away from
+        // the vector at the moment Z was pressed. The change has to stay above the threshold
+        // for a moment, so a stationary Nunchuk (noise) or one accidental bump does nothing.
+        if (nockHeldNow && hasNockBaseline)
         {
-            drawStarted = true;
-            drawStartTime = Time.unscaledTime;
+            Vector3 change = new Vector3(
+                nunchuk.accel[0] - nockBaseX,
+                nunchuk.accel[1] - nockBaseY,
+                nunchuk.accel[2] - nockBaseZ);
+            PullBackAmount = change.magnitude;
+
+            if (!drawStarted)
+            {
+                if (PullBackAmount >= PullBackThreshold)
+                    pullBackHeldTime += Time.unscaledDeltaTime;
+                else
+                    pullBackHeldTime = 0f;
+
+                if (pullBackHeldTime >= PullBackHoldSeconds)
+                {
+                    drawStarted = true;
+                    drawStartTime = Time.unscaledTime;
+                }
+            }
         }
 
         if (nockHeldNow && drawStarted)
             currentDraw = Mathf.Clamp01((Time.unscaledTime - drawStartTime) / fullDrawSeconds);
 
-        // Releasing Z fires, but only if a draw was in progress and the Nunchuk is still connected.
+        // Releasing Z fires, but only if a pull-back started a draw and the Nunchuk is connected.
         ReleasePressed = NockHeld && !nockHeldNow && drawStarted && nunchuk != null;
 
         // On the release frame keep currentDraw (power reached at release) for gameplay to read.
@@ -154,6 +172,13 @@ public class WiiInputProvider : IInputProvider
         {
             currentDraw = 0f;
             drawStarted = false;
+        }
+
+        if (!nockHeldNow)
+        {
+            hasNockBaseline = false;
+            PullBackAmount = 0f;
+            pullBackHeldTime = 0f;
         }
 
         NockHeld = nockHeldNow;

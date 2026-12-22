@@ -5,7 +5,7 @@ using WiimoteApi;
 /// Single access point for player input. Gameplay scripts read
 /// InputRouter.Instance.Current and never call UnityEngine.Input or WiimoteApi directly.
 /// The router picks the Wii Remote + Nunchuk when they are ready, otherwise keyboard + mouse.
-/// It survives scene loads and is created automatically, so it needs no Inspector setup.
+/// It survives scene loads. Add this component to the persistent GameManager object in the MainMenu scene.
 /// </summary>
 public class InputRouter : PersistentSingleton<InputRouter>
 {
@@ -78,16 +78,5 @@ public class InputRouter : PersistentSingleton<InputRouter>
             return false;
         // The Nunchuk is needed for nocking and drawing.
         return InputManager.wiimote.current_ext == ExtensionController.NUNCHUCK;
-    }
-
-    // Runs once after the first scene loads: create the router if the scene does not contain one.
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void EnsureExists()
-    {
-        if (Instance != null)
-            return;
-
-        var go = new GameObject("InputRouter (auto)");
-        go.AddComponent<InputRouter>();
     }
 }

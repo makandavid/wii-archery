@@ -4,7 +4,7 @@ using WiimoteApi;
 /// <summary>
 /// TEMPORARY test helper: draws what InputRouter currently reports on screen, plus raw Wii data.
 /// Press F3 to show or hide it. Delete this file before the final build.
-/// It creates itself automatically, so no Inspector setup is needed.
+/// Add it to a scene object (for example the GameManager object) while testing.
 /// </summary>
 public class InputDebugOverlay : MonoBehaviour
 {
@@ -19,28 +19,10 @@ public class InputDebugOverlay : MonoBehaviour
     private Vector2 lastNavigate;
     private float navigateTime = -10f;
 
-    // Raw Nunchuk accelerometer change since the previous frame, for tuning the pull-back gesture.
-    private int prevAccelX, prevAccelY, prevAccelZ;
-    private bool hadAccelData;
-    private float accelChange;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void EnsureExists()
-    {
-        if (FindAnyObjectByType<InputDebugOverlay>() != null)
-            return;
-
-        var go = new GameObject("InputDebugOverlay (auto)");
-        go.AddComponent<InputDebugOverlay>();
-        DontDestroyOnLoad(go);
-    }
-
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.F3))
             visible = !visible;
-
-        UpdateNunchukChange();
 
         InputRouter router = InputRouter.Instance;
         if (router == null || router.Current == null)
@@ -61,29 +43,6 @@ public class InputDebugOverlay : MonoBehaviour
         }
     }
 
-    private void UpdateNunchukChange()
-    {
-        Wiimote wiimote = InputManager.wiimote;
-        if (wiimote == null || wiimote.Nunchuck == null)
-        {
-            hadAccelData = false;
-            accelChange = 0f;
-            return;
-        }
-
-        int x = wiimote.Nunchuck.accel[0];
-        int y = wiimote.Nunchuck.accel[1];
-        int z = wiimote.Nunchuck.accel[2];
-
-        if (hadAccelData)
-            accelChange = Mathf.Abs(x - prevAccelX) + Mathf.Abs(y - prevAccelY) + Mathf.Abs(z - prevAccelZ);
-
-        prevAccelX = x;
-        prevAccelY = y;
-        prevAccelZ = z;
-        hadAccelData = true;
-    }
-
     private void OnGUI()
     {
         if (!visible)
@@ -95,7 +54,7 @@ public class InputDebugOverlay : MonoBehaviour
 
         IInputProvider input = router.Current;
 
-        GUILayout.BeginArea(new Rect(10, 10, 640, 360), GUI.skin.box);
+        GUILayout.BeginArea(new Rect(10, 10, 640, 380), GUI.skin.box);
         GUILayout.Label("Provider: " + input.DisplayName);
         GUILayout.Label("Aim: " + input.AimScreenPosition + "   valid: " + input.IsAimValid);
         GUILayout.Label("NockHeld: " + input.NockHeld + "   Draw: " + input.DrawAmount.ToString("0.00"));
@@ -105,6 +64,17 @@ public class InputDebugOverlay : MonoBehaviour
             + "   Pause: " + Pulse("+ / Home / Esc", pauseTime));
         GUILayout.Label("Recalibrate: " + Pulse("1 / R", recalibrateTime)
             + "   Navigate: " + Pulse(lastNavigate.ToString(), navigateTime));
+
+        // Extra detail while the Wii provider is active: did the pull-back start the draw?
+        WiiInputProvider wii = input as WiiInputProvider;
+        if (wii != null)
+        {
+            GUILayout.Label("Draw started: " + wii.DrawStarted
+                + "   pull-back: " + wii.PullBackAmount.ToString("0")
+                + " (starts at " + WiiInputProvider.PullBackThreshold.ToString("0")
+                + " for " + WiiInputProvider.PullBackHoldSeconds.ToString("0.00") + " s)");
+        }
+
         GUILayout.Label("F3: show/hide this overlay");
 
         GUILayout.Space(8f);
@@ -147,8 +117,6 @@ public class InputDebugOverlay : MonoBehaviour
 
         text += "   Nunchuk Z: " + nunchuk.z + "   C: " + nunchuk.c;
         text += "\nNunchuk accel: (" + nunchuk.accel[0] + ", " + nunchuk.accel[1] + ", " + nunchuk.accel[2] + ")"
-            + "   accel change: " + accelChange.ToString("0")
-            + " (draw starts at " + WiiInputProvider.PullBackThreshold.ToString("0") + ")"
             + "   stick: (" + nunchuk.stick[0] + ", " + nunchuk.stick[1] + ")";
         return text;
     }
