@@ -10,6 +10,10 @@ public class BowController : MonoBehaviour
     [Header("References")]
     [SerializeField] private Camera aimCamera;
     [SerializeField] private RectTransform crosshair;
+    [Tooltip("Fill image of the Draw meter; it grows from left to right while the bow is drawn.")]
+    [SerializeField] private RectTransform drawMeterFill;
+    [Tooltip("Fill image of the Breath meter; it shrinks while holding breath and refills after.")]
+    [SerializeField] private RectTransform breathMeterFill;
     [SerializeField] private Transform firePoint;
     [SerializeField] private Arrow arrowPrefab;
     [Tooltip("Crosshair width and height in pixels.")]
@@ -25,7 +29,7 @@ public class BowController : MonoBehaviour
 
     [Header("Sway and breath")]
     [Tooltip("How far the crosshair drifts in pixels at full draw.")]
-    [SerializeField] private float maxSwayPixels = 60f;
+    [SerializeField] private float maxSwayPixels = 40f;
     [SerializeField] private float swaySpeed = 1.5f;
     [Tooltip("Sway multiplier while holding breath: smaller means steadier.")]
     [SerializeField] private float holdBreathSteadyFactor = 0.2f;
@@ -60,11 +64,36 @@ public class BowController : MonoBehaviour
 
         IInputProvider input = router.Current;
 
-        UpdateBreath(input);
+        // Between runs (end screen showing) the bow cannot aim or shoot; keep the crosshair
+        // and meter tucked away until the run is active again.
+        if (WaveManager.Instance != null && !WaveManager.Instance.IsRunActive)
+        {
+            if (crosshair != null)
+                crosshair.gameObject.SetActive(false);
+            UpdateMeters(0f);
+            return;
+        }
+
+        // Aim before updating the breath: on the release frame the breath state from the
+        // previous frame is used, so the arrow flies exactly where the crosshair was shown
+        // (and holding breath on the release frame keeps the sway steady).
         UpdateAim(input);
+        UpdateMeters(input.NockHeld ? input.DrawAmount : 0f);
 
         if (input.ReleasePressed)
             Fire(input.DrawAmount);
+
+        UpdateBreath(input);
+    }
+
+    // Draw meter shows how far the bow is drawn; breath meter shows how much breath is left.
+    private void UpdateMeters(float drawAmount)
+    {
+        if (drawMeterFill != null)
+            drawMeterFill.localScale = new Vector3(Mathf.Clamp01(drawAmount), 1f, 1f);
+
+        if (breathMeterFill != null && breathSeconds > 0f)
+            breathMeterFill.localScale = new Vector3(Mathf.Clamp01(breathRemaining / breathSeconds), 1f, 1f);
     }
 
     private void UpdateBreath(IInputProvider input)
@@ -127,6 +156,10 @@ public class BowController : MonoBehaviour
             Debug.Log("Bow: released too early, no shot (draw " + drawPower.ToString("0.00") + ")");
             return;
         }
+
+        // Only an active target can be shot at, and every arrow uses one from the quiver.
+        if (WaveManager.Instance != null && !WaveManager.Instance.TryUseArrow())
+            return;
 
         // Aim at the point where the crosshair ray reaches the target plane.
         Ray aimRay = aimCamera.ScreenPointToRay(aimScreenPosition);
