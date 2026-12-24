@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -5,15 +6,12 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Runs one game on the range: sends targets in waves, counts the arrows left, handles
 /// hits and misses, and shows the end screen when the range is cleared or arrows run out.
-/// Put it on the "WaveManager" object in the Game scene and assign the HUD fields.
 /// The waves themselves are a list you can edit in the Inspector.
 /// </summary>
 public class WaveManager : MonoBehaviour
 {
     public static WaveManager Instance { get; private set; }
 
-    // One wave of targets. The scene has one Target object; the WaveManager moves and
-    // scales it for every target, so a wave only says how many targets it has and how they behave.
     [System.Serializable]
     public class Wave
     {
@@ -25,6 +23,10 @@ public class WaveManager : MonoBehaviour
         public float moveRange = 0f;
         [Tooltip("How fast the target slides in metres per second.")]
         public float moveSpeed = 0f;
+        [Tooltip("How many bombs float beside the target on this wave (0 = none). They use the bomb positions in order.")]
+        public int bombCount = 0;
+        [Tooltip("Lowest ring score that still counts on this wave: 0 = any ring, 50 = red inner rings only, 100 = bullseye only.")]
+        public int minRingPoints = 0;
     }
 
     [Header("Waves (edit the list here)")]
@@ -33,11 +35,16 @@ public class WaveManager : MonoBehaviour
         new Wave { title = "Warm-up", targetCount = 3, targetScale = 1f, moveRange = 0f, moveSpeed = 0f },
         new Wave { title = "Moving Targets", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 1.6f },
         new Wave { title = "Faster Targets", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3f },
-        new Wave { title = "Bonus Target", targetCount = 1, targetScale = 0.5f, moveRange = 4.5f, moveSpeed = 4.5f }
+        new Wave { title = "Bombs!", targetCount = 3, targetScale = 1f, moveRange = 0f, moveSpeed = 0f, bombCount = 2 },
+        new Wave { title = "Red Rings Only", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 2.5f, bombCount = 1, minRingPoints = 50 },
+        new Wave { title = "Bullseye Only", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3.5f, bombCount = 2, minRingPoints = 100 },
+        new Wave { title = "Bonus Target", targetCount = 1, targetScale = 0.5f, moveRange = 4.5f, moveSpeed = 4.5f, bombCount = 3 }
     };
 
     [Header("Rules")]
-    [SerializeField] private int startingArrows = 12;
+    [SerializeField] private int startingArrows = 26;
+    [Tooltip("Points taken away when an arrow hits a bomb. The score never goes below zero.")]
+    [SerializeField] private int bombPenalty = 40;
     [Tooltip("How long the wave title banner stays on screen before the first target appears.")]
     [SerializeField] private float waveIntroSeconds = 1.3f;
     [Tooltip("How long a hit target takes to shrink away.")]
@@ -58,6 +65,17 @@ public class WaveManager : MonoBehaviour
     [SerializeField] private TMP_Text bannerText;
     [SerializeField] private TMP_Text feedText;
 
+    [Header("Bombs")]
+    [Tooltip("Inactive bomb in the scene. The WaveManager copies it for every bomb a wave shows.")]
+    [SerializeField] private Bomb bombTemplate;
+    [Tooltip("Where bombs float in world metres. One bomb uses position 0, two bombs positions 0 and 1, and so on.")]
+    [SerializeField] private Vector3[] bombPositions =
+    {
+        new Vector3(-6f, 4f, 0f),
+        new Vector3(6f, 4f, 0f),
+        new Vector3(0f, 4.9f, 0f)
+    };
+
     [Header("End screen")]
     [SerializeField] private GameObject endPanel;
     [SerializeField] private TMP_Text endTitleText;
@@ -67,7 +85,6 @@ public class WaveManager : MonoBehaviour
     [SerializeField] private Color selectedOptionColor = new Color(1f, 0.8f, 0.2f);
     [SerializeField] private Color optionColor = new Color(1f, 1f, 1f, 0.55f);
 
-    // What the game is doing right now.
     private enum State
     {
         WaveIntro,    // showing the wave banner, waiting to show the first target
@@ -79,17 +96,17 @@ public class WaveManager : MonoBehaviour
 
     private State state = State.WaveIntro;
     private int waveIndex;
-    private int targetIndex;      // which target of the current wave is on screen (0..targetCount-1)
+    private int targetIndex;
     private int arrowsLeft;
-    private float stateTimer;     // counts down during WaveIntro / TargetHit / NextTarget
-    private float feedTimer;      // counts down for the hit/miss message
+    private float stateTimer;
+    private float feedTimer;
     private float moveDirection = 1f; // +1 = sliding right, -1 = sliding left
-    private float popStartScale;  // scale of the target when it was hit (1 or 0.5)
-    private Arrow stuckArrow;     // the arrow that hit the target; removed when the pop ends
-    private int arrowsInFlight;   // arrows that were fired and have not hit or landed yet
-    private int endChoice;        // 0 = Play Again, 1 = Main Menu
+    private float popStartScale;
+    private Arrow stuckArrow;
+    private readonly List<Bomb> activeBombs = new List<Bomb>();
+    private int arrowsInFlight;
+    private int endChoice;
 
-    // The bow checks this: no aiming or shooting while the end screen is open.
     public bool IsRunActive => state != State.RunEnded;
 
     private void Awake()
@@ -158,7 +175,6 @@ public class WaveManager : MonoBehaviour
         switch (state)
         {
             case State.WaveIntro:
-                // Show the banner for a moment, then the first target of this wave.
                 stateTimer -= Time.deltaTime;
                 if (stateTimer <= 0f)
                     SpawnTarget();
@@ -169,7 +185,6 @@ public class WaveManager : MonoBehaviour
                 break;
 
             case State.TargetHit:
-                // Shrink the hit target from its full size to zero over popSeconds.
                 stateTimer -= Time.deltaTime;
                 float progress = 1f - Mathf.Clamp01(stateTimer / popSeconds);
                 target.transform.localScale = Vector3.one * Mathf.Lerp(popStartScale, 0f, progress);
@@ -178,7 +193,6 @@ public class WaveManager : MonoBehaviour
                 break;
 
             case State.NextTarget:
-                // Short pause, then the next target of the same wave.
                 stateTimer -= Time.deltaTime;
                 if (stateTimer <= 0f)
                     SpawnTarget();
@@ -186,14 +200,11 @@ public class WaveManager : MonoBehaviour
         }
     }
 
-    // Puts the next target of the current wave at its starting position and size.
     private void SpawnTarget()
     {
         HideBanner();
         Wave wave = waves[waveIndex];
 
-        // Moving targets start at one edge of their range and slide across. Every other
-        // target starts from the opposite side. Static targets are spread left / center / right.
         moveDirection = (targetIndex % 2 == 0) ? 1f : -1f;
         float startX;
         if (wave.moveRange > 0f)
@@ -201,8 +212,6 @@ public class WaveManager : MonoBehaviour
         else
             startX = StaticX(targetIndex, wave.targetCount);
 
-        // The root's local space is what the ring hit test uses, so scaling the root
-        // also scales the actual target size (0.5 = half-size target).
         target.transform.localPosition = new Vector3(startX, targetHeight, 0f);
         target.transform.localRotation = Quaternion.identity;
         target.transform.localScale = Vector3.one * wave.targetScale;
@@ -210,9 +219,35 @@ public class WaveManager : MonoBehaviour
         target.gameObject.SetActive(true);
 
         state = State.TargetActive;
+        SpawnBombs(wave);
     }
 
-    // For 3 static targets this returns -staticSpread, 0, +staticSpread.
+    private void SpawnBombs(Wave wave)
+    {
+        if (bombTemplate == null || bombPositions == null)
+            return;
+
+        int count = Mathf.Min(wave.bombCount, bombPositions.Length);
+        for (int i = 0; i < count; i++)
+        {
+            Bomb bomb = Instantiate(bombTemplate, bombPositions[i], Quaternion.identity);
+            bomb.name = "Bomb " + (i + 1);
+            bomb.PrepareForSpawn();
+            bomb.gameObject.SetActive(true);
+            activeBombs.Add(bomb);
+        }
+    }
+
+    private void ClearBombs()
+    {
+        foreach (Bomb bomb in activeBombs)
+        {
+            if (bomb != null)
+                Destroy(bomb.gameObject);
+        }
+        activeBombs.Clear();
+    }
+
     private float StaticX(int index, int count)
     {
         if (count <= 1)
@@ -221,7 +256,6 @@ public class WaveManager : MonoBehaviour
         return Mathf.Lerp(-staticSpread, staticSpread, index / (float)(count - 1));
     }
 
-    // Slides the target left and right between -moveRange and +moveRange (a ping-pong move).
     private void MoveTarget()
     {
         Wave wave = waves[waveIndex];
@@ -245,8 +279,6 @@ public class WaveManager : MonoBehaviour
         target.transform.localPosition = position;
     }
 
-    // Called by BowController.Fire right before an arrow is created.
-    // Returns false when there is no target to shoot at or the quiver is empty.
     public bool TryUseArrow()
     {
         if (state != State.TargetActive || arrowsLeft <= 0)
@@ -260,27 +292,39 @@ public class WaveManager : MonoBehaviour
         return true;
     }
 
-    // Called by the arrow when its path crossed the target.
     public void ArrowHitTarget(Arrow arrow, Target hitTarget, Vector3 hitPoint)
     {
-        arrowsInFlight--; // this arrow has arrived
+        arrowsInFlight--;
 
         if (state != State.TargetActive || hitTarget != target)
         {
-            // Safety: the target was already hit or the run is over. Drop the arrow.
             if (arrow != null)
                 Destroy(arrow.gameObject);
             return;
         }
 
         int ringPoints = target.ScoreAt(hitPoint);
+
+        // Some waves only accept the inner rings
+        int minRingPoints = waves[waveIndex].minRingPoints;
+        if (ringPoints < minRingPoints)
+        {
+            if (ScoreManager.Instance != null)
+                ScoreManager.Instance.RegisterMiss();
+            ShowFeed("MISS - " + RingRequirement(minRingPoints));
+            Destroy(arrow.gameObject);
+
+            if (arrowsLeft <= 0 && arrowsInFlight <= 0)
+                EndRun(false);
+            return;
+        }
+
         int gained = ringPoints;
         if (ScoreManager.Instance != null)
             gained = ScoreManager.Instance.RegisterHit(ringPoints);
 
         ShowFeed(RingName(ringPoints) + " +" + gained);
 
-        // The target can no longer be hit, and Update() shrinks it away in State.TargetHit.
         target.MarkHit();
         stuckArrow = arrow;
         popStartScale = target.transform.localScale.x;
@@ -288,10 +332,31 @@ public class WaveManager : MonoBehaviour
         stateTimer = popSeconds;
     }
 
-    // Called by the arrow when it touched the ground or the back wall without hitting the target.
+    public void ArrowHitBomb(Arrow arrow, Bomb bomb, Vector3 hitPoint)
+    {
+        arrowsInFlight--;
+
+        if (arrow != null)
+            Destroy(arrow.gameObject);
+
+        if (state != State.TargetActive || !activeBombs.Contains(bomb))
+            return;
+
+        activeBombs.Remove(bomb);
+        bomb.MarkHit();
+
+        int lost = bombPenalty;
+        if (ScoreManager.Instance != null)
+            lost = ScoreManager.Instance.RegisterBombHit(bombPenalty);
+        ShowFeed("BOMB! -" + lost);
+
+        if (arrowsLeft <= 0 && arrowsInFlight <= 0)
+            EndRun(false);
+    }
+
     public void ArrowMissed()
     {
-        arrowsInFlight--; // this arrow has landed (or the run already ended)
+        arrowsInFlight--;
 
         if (state == State.RunEnded)
             return;
@@ -300,15 +365,13 @@ public class WaveManager : MonoBehaviour
             ScoreManager.Instance.RegisterMiss();
         ShowFeed("MISS");
 
-        // If that was the last arrow and no other arrow is still flying, there is nothing
-        // left to shoot with. (A slower last arrow may still be on its way to the target.)
         if (arrowsLeft <= 0 && arrowsInFlight <= 0)
             EndRun(false);
     }
 
-    // Called when the shrink animation of a hit target has finished.
     private void FinishTarget()
     {
+        ClearBombs();
         if (stuckArrow != null)
         {
             Destroy(stuckArrow.gameObject);
@@ -321,7 +384,6 @@ public class WaveManager : MonoBehaviour
 
         if (targetIndex < wave.targetCount)
         {
-            // More targets in this wave: short pause, then the next one.
             if (arrowsLeft <= 0)
             {
                 EndRun(false);
@@ -332,7 +394,6 @@ public class WaveManager : MonoBehaviour
             return;
         }
 
-        // This wave is finished. Move on to the next wave, or win after the last one.
         waveIndex++;
         targetIndex = 0;
 
@@ -356,6 +417,7 @@ public class WaveManager : MonoBehaviour
             return;
 
         state = State.RunEnded;
+        ClearBombs();
         if (stuckArrow != null)
         {
             Destroy(stuckArrow.gameObject);
@@ -386,7 +448,6 @@ public class WaveManager : MonoBehaviour
         UpdateEndOptions();
     }
 
-    // Reads the input while the end screen is open: left/right picks an option, submit confirms.
     private void UpdateEndMenu()
     {
         if (InputRouter.Instance == null || InputRouter.Instance.Current == null)
@@ -436,6 +497,13 @@ public class WaveManager : MonoBehaviour
         if (ringPoints >= 50) return "INNER RING";
         if (ringPoints >= 25) return "OUTER RING";
         return "EDGE";
+    }
+
+    private static string RingRequirement(int minRingPoints)
+    {
+        if (minRingPoints >= 100) return "NEED BULLSEYE";
+        if (minRingPoints >= 50) return "NEED RED RINGS";
+        return "NEED " + minRingPoints + "+ RING";
     }
 
     private void ShowBanner(string message)

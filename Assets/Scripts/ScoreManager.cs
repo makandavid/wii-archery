@@ -3,7 +3,6 @@ using UnityEngine;
 
 /// <summary>
 /// Keeps the score, combo and statistics for one run, and shows score + combo in the HUD.
-/// Put it on the "ScoreManager" object in the Game scene and assign both HUD texts.
 /// </summary>
 public class ScoreManager : MonoBehaviour
 {
@@ -19,10 +18,10 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] private int maxComboBonus = 30;
 
     public int Score { get; private set; }
-    public int Combo { get; private set; }       // consecutive hits without a miss
+    public int Combo { get; private set; }
     public int BestCombo { get; private set; }
     public int Hits { get; private set; }
-    public int Shots { get; private set; }       // arrows actually fired
+    public int Shots { get; private set; }
 
     private void Awake()
     {
@@ -40,7 +39,6 @@ public class ScoreManager : MonoBehaviour
         UpdateHud();
     }
 
-    // Called by the WaveManager when a run starts: everything back to zero.
     public void ResetRun()
     {
         Score = 0;
@@ -51,17 +49,13 @@ public class ScoreManager : MonoBehaviour
         UpdateHud();
     }
 
-    // Called when the bow launches an arrow.
     public void RegisterShot()
     {
         Shots++;
     }
 
-    // Called when an arrow lands inside the target. Returns the total points gained
-    // (ring points + combo bonus).
     public int RegisterHit(int ringPoints)
     {
-        // Combo is the number of hits in a row BEFORE this one, so the first hit has no bonus.
         int comboBonus = Mathf.Min(Combo * comboBonusPerHit, maxComboBonus);
         int gained = ringPoints + comboBonus;
 
@@ -75,11 +69,19 @@ public class ScoreManager : MonoBehaviour
         return gained;
     }
 
-    // Called when a fired arrow misses: the combo streak starts over.
     public void RegisterMiss()
     {
         Combo = 0;
         UpdateHud();
+    }
+
+    public int RegisterBombHit(int penalty)
+    {
+        int lost = Mathf.Min(Score, Mathf.Max(0, penalty));
+        Score -= lost;
+        Combo = 0;
+        UpdateHud();
+        return lost;
     }
 
     private void UpdateHud()
@@ -89,7 +91,6 @@ public class ScoreManager : MonoBehaviour
 
         if (comboText != null)
         {
-            // Only show the combo once it is a real streak (2 or more hits in a row).
             if (Combo >= 2)
             {
                 int nextBonus = Mathf.Min(Combo * comboBonusPerHit, maxComboBonus);

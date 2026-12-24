@@ -4,7 +4,6 @@ using UnityEngine;
 /// A fired arrow. It flies in a simple ballistic arc (gravity only, no Rigidbody or colliders).
 /// Each frame it checks whether its path crossed the target; if not, it is a miss once it
 /// touches the ground or reaches the back wall, and it reports that to the WaveManager.
-/// Attach to the Arrow prefab.
 /// </summary>
 public class Arrow : MonoBehaviour
 {
@@ -27,14 +26,20 @@ public class Arrow : MonoBehaviour
         if (!flying)
             return;
 
-        // Move a straight step for this frame, then check what the arrow crossed.
         Vector3 step = velocity * Time.deltaTime;
         Vector3 nextPosition = transform.position + step;
 
+        if (Bomb.TryHitSegment(transform.position, nextPosition, out Bomb bomb, out Vector3 bombPoint))
+        {
+            transform.position = bombPoint;
+            flying = false;
+            if (WaveManager.Instance != null)
+                WaveManager.Instance.ArrowHitBomb(this, bomb, bombPoint);
+            return;
+        }
+
         if (Target.TryHitSegment(transform.position, nextPosition, out Target target, out Vector3 hitPoint))
         {
-            // Stop exactly where the arrow crossed the target. The WaveManager scores the hit,
-            // pops the target and destroys this arrow when the pop is done.
             transform.position = hitPoint;
             flying = false;
             if (WaveManager.Instance != null)
@@ -42,7 +47,6 @@ public class Arrow : MonoBehaviour
             return;
         }
 
-        // A miss: the arrow reached the ground or the back wall without hitting a target.
         if (nextPosition.y <= 0f || nextPosition.z >= backWallZ)
         {
             flying = false;
@@ -52,7 +56,7 @@ public class Arrow : MonoBehaviour
             return;
         }
 
-        // Still flying: move forward and let gravity bend the velocity down a little.
+        // Still flying
         transform.position = nextPosition;
         velocity += Vector3.down * (gravity * Time.deltaTime);
         transform.rotation = Quaternion.LookRotation(velocity);

@@ -21,16 +21,12 @@ public class Target : MonoBehaviour
     [SerializeField] private int outerScore = 25;
     [SerializeField] private int edgeScore = 10;
 
-    // Ring limits as a fraction of the radius, matching the ring scales in the scene.
     private const float BullseyeLimit = 0.25f;
     private const float InnerLimit = 0.5f;
     private const float OuterLimit = 0.75f;
 
-    // True after an arrow has hit this target, until the WaveManager prepares it for the next spawn.
-    // A popping target cannot be hit a second time.
     private bool isHit;
 
-    // All active targets in the scene, so arrows can check them without colliders.
     private static readonly List<Target> allTargets = new List<Target>();
 
     private void OnEnable()
@@ -43,20 +39,16 @@ public class Target : MonoBehaviour
         allTargets.Remove(this);
     }
 
-    // Makes the target hittable again. Called right before it is shown for a new target.
     public void PrepareForSpawn()
     {
         isHit = false;
     }
 
-    // Marks the target as used, so another arrow flying through the pop does not score.
     public void MarkHit()
     {
         isHit = true;
     }
 
-    // Checks whether the arrow's step from "from" to "to" crosses any hittable target's plane
-    // inside its radius. Called once per arrow per frame.
     public static bool TryHitSegment(Vector3 from, Vector3 to, out Target hitTarget, out Vector3 hitPoint)
     {
         foreach (Target target in allTargets)
@@ -77,30 +69,26 @@ public class Target : MonoBehaviour
     {
         hitPoint = Vector3.zero;
 
-        // The target plane goes through the target centre and faces along its local Z.
         Vector3 normal = transform.forward;
         Vector3 segment = to - from;
         float denominator = Vector3.Dot(normal, segment);
         if (Mathf.Abs(denominator) < 0.0001f)
             return false; // arrow moves parallel to the plane
 
-        // Where along this step (0 = from, 1 = to) does the arrow cross the plane?
         float t = Vector3.Dot(normal, transform.position - from) / denominator;
         if (t < 0f || t > 1f)
             return false; // plane is not crossed during this step
 
         Vector3 crossingPoint = from + segment * t;
         if (ScoreAt(crossingPoint) == 0)
-            return false; // crossed the plane outside the rings: a miss
+            return false; // crossed the plane outside the rings
 
         hitPoint = crossingPoint;
         return true;
     }
 
-    // How many points a hit at this world position is worth (0 = outside the target).
     public int ScoreAt(Vector3 worldHitPoint)
     {
-        // Work in the target's own X/Y so a moved or scaled target is handled automatically.
         Vector3 local = transform.InverseTransformPoint(worldHitPoint);
         float distance = new Vector2(local.x, local.y).magnitude / radius;
 

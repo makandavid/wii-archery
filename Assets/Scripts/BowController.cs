@@ -3,7 +3,6 @@ using UnityEngine;
 /// <summary>
 /// The player's bow. Reads input through InputRouter, moves the crosshair (with sway and
 /// hold-breath), and fires an arrow when the draw is released.
-/// Attach this to the Main Camera.
 /// </summary>
 public class BowController : MonoBehaviour
 {
@@ -40,7 +39,6 @@ public class BowController : MonoBehaviour
     private float breathRemaining;
     private bool breathAvailable = true;
 
-    // Read by the HUD and feedback later.
     public bool IsSteadying { get; private set; }
     public float BreathRemaining => breathRemaining;
 
@@ -64,8 +62,6 @@ public class BowController : MonoBehaviour
 
         IInputProvider input = router.Current;
 
-        // Between runs (end screen showing) the bow cannot aim or shoot; keep the crosshair
-        // and meter tucked away until the run is active again.
         if (WaveManager.Instance != null && !WaveManager.Instance.IsRunActive)
         {
             if (crosshair != null)
@@ -74,9 +70,6 @@ public class BowController : MonoBehaviour
             return;
         }
 
-        // Aim before updating the breath: on the release frame the breath state from the
-        // previous frame is used, so the arrow flies exactly where the crosshair was shown
-        // (and holding breath on the release frame keeps the sway steady).
         UpdateAim(input);
         UpdateMeters(input.NockHeld ? input.DrawAmount : 0f);
 
@@ -86,7 +79,6 @@ public class BowController : MonoBehaviour
         UpdateBreath(input);
     }
 
-    // Draw meter shows how far the bow is drawn; breath meter shows how much breath is left.
     private void UpdateMeters(float drawAmount)
     {
         if (drawMeterFill != null)
@@ -98,7 +90,6 @@ public class BowController : MonoBehaviour
 
     private void UpdateBreath(IInputProvider input)
     {
-        // Holding C (Shift) steadies the aim while drawing, until the breath runs out.
         IsSteadying = input.HoldBreathHeld && input.NockHeld && breathAvailable && breathRemaining > 0f;
 
         if (IsSteadying)
@@ -107,7 +98,7 @@ public class BowController : MonoBehaviour
             if (breathRemaining <= 0f)
             {
                 breathRemaining = 0f;
-                breathAvailable = false; // must let go of C and recover fully before steadying again
+                breathAvailable = false;
             }
         }
         else if (!input.HoldBreathHeld)
@@ -123,14 +114,11 @@ public class BowController : MonoBehaviour
 
     private void UpdateAim(IInputProvider input)
     {
-        // While the pointer is invalid (Wii IR lost), keep the last valid aim and hide the crosshair.
         if (crosshair != null)
             crosshair.gameObject.SetActive(input.IsAimValid);
         if (!input.IsAimValid)
             return;
 
-        // Sway grows with the draw power. DrawAmount is still set on the release frame,
-        // so the arrow flies exactly where the crosshair is shown on that frame.
         float swayPixels = maxSwayPixels * input.DrawAmount;
         if (IsSteadying)
             swayPixels *= holdBreathSteadyFactor;
@@ -157,7 +145,6 @@ public class BowController : MonoBehaviour
             return;
         }
 
-        // Only an active target can be shot at, and every arrow uses one from the quiver.
         if (WaveManager.Instance != null && !WaveManager.Instance.TryUseArrow())
             return;
 
@@ -166,7 +153,6 @@ public class BowController : MonoBehaviour
         Vector3 aimPoint = aimRay.GetPoint(aimDistance);
         Vector3 direction = (aimPoint - firePoint.position).normalized;
 
-        // A full draw launches the arrow faster, so it drops less on the way to the target.
         float speed = Mathf.Lerp(minLaunchSpeed, maxLaunchSpeed, drawPower);
 
         Arrow arrow = Instantiate(arrowPrefab, firePoint.position, Quaternion.LookRotation(direction));
