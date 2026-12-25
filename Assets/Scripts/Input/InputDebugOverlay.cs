@@ -8,7 +8,7 @@ using WiimoteApi;
 /// </summary>
 public class InputDebugOverlay : MonoBehaviour
 {
-    private bool visible = true;
+    private bool visible = false;
 
     // Time (unscaled) when a one-frame event was last seen, so it stays readable for a moment.
     private float releaseTime = -10f;
