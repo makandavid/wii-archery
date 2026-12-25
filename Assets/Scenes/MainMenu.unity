@@ -13051,6 +13051,7 @@ GameObject:
   - component: {fileID: 2136915019}
   - component: {fileID: 2136915018}
   - component: {fileID: 2136915017}
+  - component: {fileID: 2136915020}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -13348,6 +13349,32 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
+--- !u!114 &2136915020
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2136915010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96a80e617af87874988187cce1217be3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FeedbackManager
+  tensionDrawThreshold: 0.4
+  releasePulseSeconds: 0.15
+  hitBuzzSeconds: 0.08
+  bullseyePattern:
+  - 0.07
+  - 0.07
+  - 0.14
+  outOfArrowsPattern:
+  - 0.1
+  - 0.1
+  - 0.1
+  - 0.1
+  - 0.1
+  blinkSeconds: 0.3
 --- !u!1 &2142650699
 GameObject:
   m_ObjectHideFlags: 0

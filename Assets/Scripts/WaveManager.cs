@@ -108,6 +108,9 @@ public class WaveManager : MonoBehaviour
     private int endChoice;
 
     public bool IsRunActive => state != State.RunEnded;
+    public int ArrowsLeft => arrowsLeft;
+    public int StartingArrows => startingArrows;
+    public bool IsLastWave => waves != null && waves.Length > 0 && waveIndex >= waves.Length - 1;
 
     private void Awake()
     {
@@ -325,6 +328,10 @@ public class WaveManager : MonoBehaviour
 
         ShowFeed(RingName(ringPoints) + " +" + gained);
         AudioManager.Instance?.PlayTargetHit();
+        if (ringPoints >= 100)
+            FeedbackManager.Instance?.PlayBullseye();
+        else
+            FeedbackManager.Instance?.PlayHit();
 
         target.MarkHit();
         stuckArrow = arrow;
@@ -445,9 +452,14 @@ public class WaveManager : MonoBehaviour
                 "Left / Right to choose, A / Enter to confirm";
 
         if (won)
+        {
             AudioManager.Instance?.PlayWinJingle();
+        }
         else
+        {
             AudioManager.Instance?.PlayLoseSound();
+            FeedbackManager.Instance?.PlayOutOfArrows(); // losing always means the arrows ran out
+        }
 
         endChoice = 0;
         if (endPanel != null)

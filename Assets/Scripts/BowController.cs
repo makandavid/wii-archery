@@ -41,6 +41,7 @@ public class BowController : MonoBehaviour
 
     public bool IsSteadying { get; private set; }
     public float BreathRemaining => breathRemaining;
+    public bool IsOutOfBreath => breathRemaining <= 0f;
 
     private void Start()
     {
@@ -161,5 +162,6 @@ public class BowController : MonoBehaviour
         Arrow arrow = Instantiate(arrowPrefab, firePoint.position, Quaternion.LookRotation(direction));
         arrow.Launch(direction, speed);
         AudioManager.Instance?.PlayArrowSwish();
+        FeedbackManager.Instance?.PlayRelease();
     }
 }
