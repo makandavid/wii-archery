@@ -60,6 +60,9 @@ public class BowController : MonoBehaviour
         if (router == null || router.Current == null)
             return;
 
+        if (PauseMenu.IsPaused || PauseMenu.IgnoreInputThisFrame)
+            return;
+
         IInputProvider input = router.Current;
 
         if (WaveManager.Instance != null && !WaveManager.Instance.IsRunActive)
