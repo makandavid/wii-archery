@@ -36,7 +36,7 @@ public class WaveManager : MonoBehaviour
         new Wave { title = "Moving Targets", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 1.6f },
         new Wave { title = "Faster Targets", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3f },
         new Wave { title = "Bombs!", targetCount = 3, targetScale = 1f, moveRange = 0f, moveSpeed = 0f, bombCount = 2 },
-        new Wave { title = "Red Rings Only", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 2.5f, bombCount = 1, minRingPoints = 50 },
+        new Wave { title = "Red Rings Only", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 2.5f, bombCount = 2, minRingPoints = 50 },
         new Wave { title = "Bullseye Only", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3.5f, bombCount = 2, minRingPoints = 100 },
         new Wave { title = "Bonus Target", targetCount = 1, targetScale = 0.5f, moveRange = 4.5f, moveSpeed = 4.5f, bombCount = 3 }
     };
@@ -71,9 +71,9 @@ public class WaveManager : MonoBehaviour
     [Tooltip("Where bombs float in world metres. One bomb uses position 0, two bombs positions 0 and 1, and so on.")]
     [SerializeField] private Vector3[] bombPositions =
     {
-        new Vector3(-6f, 4f, 0f),
-        new Vector3(6f, 4f, 0f),
-        new Vector3(0f, 4.9f, 0f)
+        new Vector3(-2.5f, 1.5f, -0.5f),
+        new Vector3(2.5f, 1.5f, -0.5f),
+        new Vector3(0f, 2f, -0.5f)
     };
 
     [Header("End screen")]
