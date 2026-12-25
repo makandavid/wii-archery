@@ -324,6 +324,7 @@ public class WaveManager : MonoBehaviour
             gained = ScoreManager.Instance.RegisterHit(ringPoints);
 
         ShowFeed(RingName(ringPoints) + " +" + gained);
+        AudioManager.Instance?.PlayTargetHit();
 
         target.MarkHit();
         stuckArrow = arrow;
@@ -344,6 +345,7 @@ public class WaveManager : MonoBehaviour
 
         activeBombs.Remove(bomb);
         bomb.MarkHit();
+        AudioManager.Instance?.PlayBombExplosion();
 
         int lost = bombPenalty;
         if (ScoreManager.Instance != null)
@@ -441,6 +443,11 @@ public class WaveManager : MonoBehaviour
                 "Best combo: " + bestCombo + "\n" +
                 "Arrows used: " + shots + " / " + startingArrows + "\n\n" +
                 "Left / Right to choose, A / Enter to confirm";
+
+        if (won)
+            AudioManager.Instance?.PlayWinJingle();
+        else
+            AudioManager.Instance?.PlayLoseSound();
 
         endChoice = 0;
         if (endPanel != null)

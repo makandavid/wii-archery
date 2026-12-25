@@ -157,5 +157,6 @@ public class BowController : MonoBehaviour
 
         Arrow arrow = Instantiate(arrowPrefab, firePoint.position, Quaternion.LookRotation(direction));
         arrow.Launch(direction, speed);
+        AudioManager.Instance?.PlayArrowSwish();
     }
 }

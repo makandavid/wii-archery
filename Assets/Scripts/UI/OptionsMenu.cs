@@ -66,6 +66,8 @@ public class OptionsMenu : MonoBehaviour
 
         PlayerPrefs.SetFloat(settingKeys[selectedRow], values[selectedRow]);
         PlayerPrefs.Save();
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.ApplyVolumes();
         Refresh();
     }
 
