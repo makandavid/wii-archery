@@ -28,7 +28,7 @@ public class BowController : MonoBehaviour
 
     [Header("Sway and breath")]
     [Tooltip("How far the crosshair drifts in pixels at full draw.")]
-    [SerializeField] private float maxSwayPixels = 40f;
+    [SerializeField] private float maxSwayPixels = 70f;
     [SerializeField] private float swaySpeed = 1.5f;
     [Tooltip("Sway multiplier while holding breath: smaller means steadier.")]
     [SerializeField] private float holdBreathSteadyFactor = 0.2f;

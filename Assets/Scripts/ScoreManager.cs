@@ -8,6 +8,8 @@ public class ScoreManager : MonoBehaviour
 {
     public static ScoreManager Instance { get; private set; }
 
+    public const string HighScoreKey = "HighScore";
+
     [SerializeField] private TMP_Text scoreText;
     [SerializeField] private TMP_Text comboText;
 
@@ -18,6 +20,7 @@ public class ScoreManager : MonoBehaviour
     [SerializeField] private int maxComboBonus = 30;
 
     public int Score { get; private set; }
+    public int HighScore { get; private set; }
     public int Combo { get; private set; }
     public int BestCombo { get; private set; }
     public int Hits { get; private set; }
@@ -36,7 +39,19 @@ public class ScoreManager : MonoBehaviour
 
     private void Start()
     {
+        HighScore = PlayerPrefs.GetInt(HighScoreKey, 0);
         UpdateHud();
+    }
+
+    public bool SaveHighScoreIfBetter()
+    {
+        if (Score <= HighScore)
+            return false;
+
+        HighScore = Score;
+        PlayerPrefs.SetInt(HighScoreKey, HighScore);
+        PlayerPrefs.Save();
+        return true;
     }
 
     public void ResetRun()

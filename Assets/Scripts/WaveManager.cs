@@ -36,8 +36,8 @@ public class WaveManager : MonoBehaviour
         new Wave { title = "Moving Targets", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 1.6f },
         new Wave { title = "Faster Targets", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3f },
         new Wave { title = "Bombs!", targetCount = 3, targetScale = 1f, moveRange = 0f, moveSpeed = 0f, bombCount = 2 },
-        new Wave { title = "Red Rings Only", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 2.5f, bombCount = 2, minRingPoints = 50 },
-        new Wave { title = "Bullseye Only", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3.5f, bombCount = 2, minRingPoints = 100 },
+        new Wave { title = "Red Rings Only", targetCount = 3, targetScale = 1f, moveRange = 4f, moveSpeed = 2.5f, bombCount = 3, minRingPoints = 50 },
+        new Wave { title = "Bullseye Only", targetCount = 3, targetScale = 1f, moveRange = 4.5f, moveSpeed = 3.5f, bombCount = 3, minRingPoints = 100 },
         new Wave { title = "Bonus Target", targetCount = 1, targetScale = 0.5f, moveRange = 4.5f, moveSpeed = 4.5f, bombCount = 3 }
     };
 
@@ -441,11 +441,15 @@ public class WaveManager : MonoBehaviour
         int bestCombo = ScoreManager.Instance != null ? ScoreManager.Instance.BestCombo : 0;
         int shots = ScoreManager.Instance != null ? ScoreManager.Instance.Shots : 0;
 
+        bool newHighScore = ScoreManager.Instance != null && ScoreManager.Instance.SaveHighScoreIfBetter();
+        int highScore = ScoreManager.Instance != null ? ScoreManager.Instance.HighScore : score;
+
         if (endTitleText != null)
             endTitleText.text = won ? "Range Cleared!" : "Out of Arrows";
         if (endStatsText != null)
             endStatsText.text =
                 "Score: " + score + "\n" +
+                "High score: " + highScore + (newHighScore ? "  (New best!)" : "") + "\n" +
                 "Targets hit: " + hits + " / " + TotalTargets() + "\n" +
                 "Best combo: " + bestCombo + "\n" +
                 "Arrows used: " + shots + " / " + startingArrows + "\n\n" +
