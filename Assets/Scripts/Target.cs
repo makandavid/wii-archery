@@ -21,6 +21,11 @@ public class Target : MonoBehaviour
     [SerializeField] private int outerScore = 25;
     [SerializeField] private int edgeScore = 10;
 
+    public const int BullseyeRing = 0;
+    public const int InnerRing = 1;
+    public const int OuterRing = 2;
+    public const int EdgeRing = 3;
+
     private const float BullseyeLimit = 0.25f;
     private const float InnerLimit = 0.5f;
     private const float OuterLimit = 0.75f;
@@ -87,15 +92,27 @@ public class Target : MonoBehaviour
         return true;
     }
 
-    public int ScoreAt(Vector3 worldHitPoint)
+    public int RingIndexAt(Vector3 worldHitPoint)
     {
         Vector3 local = transform.InverseTransformPoint(worldHitPoint);
         float distance = new Vector2(local.x, local.y).magnitude / radius;
 
-        if (distance <= BullseyeLimit) return bullseyeScore;
-        if (distance <= InnerLimit) return innerScore;
-        if (distance <= OuterLimit) return outerScore;
-        if (distance <= 1f) return edgeScore;
-        return 0;
+        if (distance <= BullseyeLimit) return BullseyeRing;
+        if (distance <= InnerLimit) return InnerRing;
+        if (distance <= OuterLimit) return OuterRing;
+        if (distance <= 1f) return EdgeRing;
+        return -1;
+    }
+
+    public int ScoreAt(Vector3 worldHitPoint)
+    {
+        switch (RingIndexAt(worldHitPoint))
+        {
+            case BullseyeRing: return bullseyeScore;
+            case InnerRing: return innerScore;
+            case OuterRing: return outerScore;
+            case EdgeRing: return edgeScore;
+            default: return 0;
+        }
     }
 }

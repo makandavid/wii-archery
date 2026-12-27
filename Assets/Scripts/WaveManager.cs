@@ -25,7 +25,7 @@ public class WaveManager : MonoBehaviour
         public float moveSpeed = 0f;
         [Tooltip("How many bombs float beside the target on this wave (0 = none). They use the bomb positions in order.")]
         public int bombCount = 0;
-        [Tooltip("Lowest ring score that still counts on this wave: 0 = any ring, 50 = red inner rings only, 100 = bullseye only.")]
+        [Tooltip("Which rings count on this wave: 0 = any ring, 50 = red rings only (inner or edge), 100 = bullseye only.")]
         public int minRingPoints = 0;
     }
 
@@ -308,9 +308,16 @@ public class WaveManager : MonoBehaviour
 
         int ringPoints = target.ScoreAt(hitPoint);
 
-        // Some waves only accept the inner rings
+        // Some waves only accept certain rings: 100 = bullseye only, 50 = red rings only (inner or edge).
         int minRingPoints = waves[waveIndex].minRingPoints;
-        if (ringPoints < minRingPoints)
+        int ring = target.RingIndexAt(hitPoint);
+        bool ringAccepted = true;
+        if (minRingPoints >= 100)
+            ringAccepted = ring == Target.BullseyeRing;
+        else if (minRingPoints >= 50)
+            ringAccepted = ring == Target.InnerRing || ring == Target.EdgeRing;
+
+        if (!ringAccepted)
         {
             if (ScoreManager.Instance != null)
                 ScoreManager.Instance.RegisterMiss();
